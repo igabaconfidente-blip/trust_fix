@@ -1,0 +1,538 @@
+openapi: 3.0.3
+info:
+  title: TrustFix API
+  version: 1.0.0
+servers:
+  - url: http://127.0.0.1:8000/api/v1
+tags:
+  - name: Administration
+    description: User management and technician application review.
+  - name: Authentication
+    description: Registration, login and session management.
+  - name: Profile
+    description: Current user account and technician profile operations.
+  - name: Sectors and Discovery
+    description: Service sectors and approved technician discovery.
+  - name: Service Requests
+    description: Client requests, technician decisions and quotations.
+  - name: Bookings
+    description: Booking confirmation, lifecycle and cancellation.
+  - name: Reviews
+    description: Customer reviews for completed services.
+  - name: Notifications
+    description: In-app notifications for the authenticated user.
+  - name: Technician Availability
+    description: Technician working hours and unavailable periods.
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+security:
+  - bearerAuth: []
+paths:
+  /admin/technician-applications:
+    get:
+      tags: [Administration]
+      summary: List technician applications
+      description: Returns pending or other technician applications. Admin bearer token required.
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [PENDING, APPROVED, REJECTED, SUSPENDED]
+      responses:
+        '200': {description: Paginated technician applications}
+        '401': {description: Authentication required}
+        '403': {description: Administrator role required}
+  /admin/technician-applications/{application}:
+    get:
+      tags: [Administration]
+      summary: View a technician application
+      parameters:
+        - in: path
+          name: application
+          required: true
+          description: Technician profile/application ID
+          schema: {type: integer}
+      responses:
+        '200': {description: Application details}
+        '404': {description: Application not found}
+  /admin/technician-applications/{application}/approve:
+    patch:
+      tags: [Administration]
+      summary: Approve a technician application
+      parameters:
+        - in: path
+          name: application
+          required: true
+          description: Technician profile/application ID
+          schema: {type: integer}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                decision_note:
+                  type: string
+                  example: Application documents verified.
+      responses:
+        '200': {description: Application approved}
+        '401': {description: Authentication required}
+        '403': {description: Administrator role required}
+        '404': {description: Application not found}
+  /admin/technician-applications/{application}/reject:
+    patch:
+      tags: [Administration]
+      summary: Reject a technician application
+      parameters:
+        - in: path
+          name: application
+          required: true
+          description: Technician profile/application ID
+          schema: {type: integer}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision_note]
+              properties:
+                decision_note:
+                  type: string
+                  example: Required qualification evidence was not provided.
+      responses:
+        '200': {description: Application rejected}
+        '422': {description: Decision note is required}
+        '401': {description: Authentication required}
+        '403': {description: Administrator role required}
+        '404': {description: Application not found}
+  /admin/users:
+    get:
+      tags: [Administration]
+      summary: Get all users, with optional filters
+      description: Returns a paginated list of users. Use per_page=100 and follow page/next_page_url to retrieve all users.
+      parameters:
+        - in: query
+          name: search
+          schema: {type: string}
+        - in: query
+          name: role
+          schema:
+            type: string
+            enum: [ADMIN, TECHNICIAN, CLIENT]
+        - in: query
+          name: account_status
+          schema:
+            type: string
+            enum: [ACTIVE, SUSPENDED, DEACTIVATED]
+        - in: query
+          name: per_page
+          description: Number of users per page (maximum 100)
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - in: query
+          name: page
+          schema: {type: integer, minimum: 1, default: 1}
+      responses:
+        '200': {description: Paginated users}
+  /admin/users/{user}/status:
+    patch:
+      tags: [Administration]
+      summary: Change a user account status
+      parameters:
+        - in: path
+          name: user
+          required: true
+          schema: {type: integer}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_status]
+              properties:
+                account_status:
+                  type: string
+                  enum: [ACTIVE, SUSPENDED, DEACTIVATED]
+      responses:
+        '200': {description: Account status updated}
+  /admin/sectors:
+    post:
+      tags: [Administration]
+      summary: Create a service sector
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string}
+                description: {type: string}
+                is_active: {type: boolean}
+      responses:
+        '201': {description: Sector created}
+  /admin/sectors/{sector}:
+    put:
+      tags: [Administration]
+      summary: Update a service sector
+      parameters:
+        - {in: path, name: sector, required: true, schema: {type: integer}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string}
+                description: {type: string}
+                is_active: {type: boolean}
+      responses:
+        '200': {description: Sector updated}
+    delete:
+      tags: [Administration]
+      summary: Delete a service sector
+      parameters:
+        - {in: path, name: sector, required: true, schema: {type: integer}}
+      responses:
+        '204': {description: Sector deleted}
+  /auth/register-client:
+    post:
+      tags: [Authentication]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, password_confirmation]
+              properties:
+                name: {type: string}
+                email: {type: string, format: email}
+                phone: {type: string}
+                password: {type: string, format: password}
+                password_confirmation: {type: string, format: password}
+      responses:
+        '201': {description: Client registered}
+  /auth/register-technician:
+    post:
+      tags: [Authentication]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, password_confirmation]
+              properties:
+                name: {type: string}
+                email: {type: string, format: email}
+                password: {type: string, format: password}
+                password_confirmation: {type: string, format: password}
+                biography: {type: string}
+                experience_years: {type: integer, minimum: 0}
+                service_area: {type: string}
+                sector_ids:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: integer
+                    minimum: 1
+                    maximum: 5
+                  example: [1]
+      responses:
+        '201': {description: Technician application submitted pending review}
+  /auth/login:
+    post:
+      tags: [Authentication]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: {type: string, format: email}
+                password: {type: string, format: password}
+      responses:
+        '200': {description: Bearer token issued}
+        '401': {description: Invalid credentials}
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      summary: Revoke the current bearer token
+      responses:
+        '200': {description: Logged out}
+        '401': {description: Authentication required}
+  /sectors:
+    get:
+      tags: [Sectors and Discovery]
+      responses:
+        '200': {description: Active sectors}
+  /sectors/{sector}:
+    get:
+      tags: [Sectors and Discovery]
+      summary: Get one active sector by ID
+      parameters:
+        - {in: path, name: sector, required: true, description: Sector ID, schema: {type: integer}}
+      responses:
+        '200': {description: Sector found}
+        '404': {description: Sector not found or inactive}
+  /sectors/{sector}/technicians:
+    get:
+      tags: [Sectors and Discovery]
+      parameters:
+        - {in: path, name: sector, required: true, schema: {type: integer}}
+      responses:
+        '200': {description: Approved active technicians}
+  /technicians/{user}:
+    get:
+      tags: [Sectors and Discovery]
+      security: []
+      parameters:
+        - {in: path, name: user, required: true, schema: {type: integer}}
+      responses:
+        '200': {description: Public approved technician profile}
+        '404': {description: Technician not found}
+  /technicians/{user}/reviews:
+    get:
+      tags: [Reviews]
+      security: []
+      parameters:
+        - {in: path, name: user, required: true, schema: {type: integer}}
+      responses:
+        '200': {description: Technician reviews}
+  /technicians/{user}/availability:
+    get:
+      tags: [Technician Availability]
+      summary: Get an approved technician's public availability
+      description: Accessible to authenticated clients and other authenticated roles.
+      parameters:
+        - {in: path, name: user, required: true, description: Technician user ID, schema: {type: integer}}
+      responses:
+        '200': {description: Technician schedule and future availability blocks}
+        '404': {description: Approved technician not found}
+  /me:
+    get:
+      tags: [Profile]
+      responses:
+        '200': {description: Current authenticated user}
+    patch:
+      tags: [Profile]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string}
+                phone: {type: string}
+                biography: {type: string}
+                experience_years: {type: integer, minimum: 0}
+                business_name: {type: string}
+                service_area: {type: string}
+      responses:
+        '200': {description: Profile updated}
+  /service-requests:
+    get:
+      tags: [Service Requests]
+      summary: List requests owned or assigned to the current user
+      responses:
+        '200': {description: Service requests}
+    post:
+      tags: [Service Requests]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [technician_id, sector_id, problem_description, service_address, requested_start, requested_end]
+              properties:
+                technician_id: {type: integer}
+                sector_id: {type: integer}
+                problem_description: {type: string}
+                service_address: {type: string}
+                requested_start: {type: string, format: date-time}
+                requested_end: {type: string, format: date-time}
+      responses:
+        '201':
+          description: Request created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request:
+                    type: object
+                    properties:
+                      id: {type: integer}
+                      status: {type: string, example: REQUESTED}
+              example:
+                request:
+                  id: 5
+                  status: REQUESTED
+        '409': {description: Technician unavailable}
+  /service-requests/{serviceRequest}/accept:
+    patch:
+      tags: [Service Requests]
+      parameters:
+        - {in: path, name: serviceRequest, required: true, schema: {type: integer}}
+      responses:
+        '200': {description: Request accepted}
+        '409': {description: Invalid request state}
+  /service-requests/{serviceRequest}/decline:
+    patch:
+      tags: [Service Requests]
+      parameters:
+        - {in: path, name: serviceRequest, required: true, schema: {type: integer}}
+      responses:
+        '200': {description: Request declined}
+        '409': {description: Invalid request state}
+  /service-requests/{serviceRequest}/quotation:
+    post:
+      tags: [Service Requests]
+      parameters:
+        - {in: path, name: serviceRequest, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, currency]
+              properties:
+                amount: {type: number, minimum: 0.01}
+                currency: {type: string, minLength: 3, maxLength: 3}
+                explanation: {type: string}
+      responses:
+        '201': {description: Quotation created}
+        '403': {description: Forbidden}
+  /quotations/{quotation}/accept:
+    post:
+      tags: [Service Requests]
+      parameters:
+        - {in: path, name: quotation, required: true, schema: {type: integer}}
+      responses:
+        '201': {description: Booking confirmed}
+        '409': {description: Slot unavailable or invalid state}
+  /quotations/{quotation}/decline:
+    post:
+      tags: [Service Requests]
+      parameters:
+        - {in: path, name: quotation, required: true, schema: {type: integer}}
+      responses:
+        '200': {description: Quotation declined}
+  /bookings:
+    get:
+      tags: [Bookings]
+      responses:
+        '200': {description: Current user's bookings}
+  /bookings/{booking}/status:
+    patch:
+      tags: [Bookings]
+      parameters:
+        - {in: path, name: booking, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: {type: string, enum: [IN_PROGRESS, COMPLETED]}
+      responses:
+        '200': {description: Booking status updated}
+  /bookings/{booking}/cancel:
+    post:
+      tags: [Bookings]
+      parameters:
+        - {in: path, name: booking, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, maxLength: 1000}
+      responses:
+        '200': {description: Booking cancelled}
+  /bookings/{booking}/review:
+    post:
+      tags: [Reviews]
+      parameters:
+        - {in: path, name: booking, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rating]
+              properties:
+                rating: {type: integer, minimum: 1, maximum: 5}
+                message: {type: string, maxLength: 2000}
+      responses:
+        '201': {description: Review created}
+  /notifications:
+    get:
+      tags: [Notifications]
+      responses:
+        '200': {description: Current user's notifications}
+  /notifications/{notification}/read:
+    patch:
+      tags: [Notifications]
+      parameters:
+        - {in: path, name: notification, required: true, schema: {type: integer}}
+      responses:
+        '200': {description: Notification marked as read}
+        '403': {description: Notification belongs to another user}
+  /technician/availability:
+    get:
+      tags: [Technician Availability]
+      responses:
+        '200': {description: Technician availability and blocks}
+    post:
+      tags: [Technician Availability]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [day_of_week, start_time, end_time]
+              properties:
+                day_of_week: {type: integer, minimum: 0, maximum: 6}
+                start_time: {type: string, example: '09:00'}
+                end_time: {type: string, example: '17:00'}
+                is_available: {type: boolean}
+      responses:
+        '201': {description: Availability created}
+  /technician/availability-blocks:
+    post:
+      tags: [Technician Availability]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [start_at, end_at]
+              properties:
+                start_at: {type: string, format: date-time}
+                end_at: {type: string, format: date-time}
+                reason: {type: string}
+      responses:
+        '201': {description: Availability block created}
