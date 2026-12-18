@@ -81,6 +81,20 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 | --- | --- | --- |
 | `VITE_API_URL` | Yes | Express API base, including `/api/v1` |
 
+Local:
+
+```dotenv
+VITE_API_URL=http://localhost:3000/api/v1
+```
+
+Production:
+
+```dotenv
+VITE_API_URL=https://<backend-domain>/api/v1
+```
+
+Set backend `CORS_ORIGIN=*` for unrestricted access, or set it to the exact deployed frontend origin such as `https://frontend.example.com`.
+
 ## API routes
 
 - Health: `GET /health`
