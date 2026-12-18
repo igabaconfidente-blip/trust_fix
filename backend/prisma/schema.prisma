@@ -1,0 +1,263 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  TECHNICIAN
+  CLIENT
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum RequestStatus {
+  REQUESTED
+  ACCEPTED
+  QUOTED
+  DECLINED
+  CANCELLED
+}
+
+enum QuotationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
+enum BookingStatus {
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model User {
+  id            Int            @id @default(autoincrement())
+  name          String
+  email         String         @unique
+  phone         String?        @unique
+  emailVerifiedAt DateTime?
+  password      String
+  role          Role           @default(CLIENT)
+  accountStatus AccountStatus  @default(ACTIVE)
+  rememberToken String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  technicianProfile TechnicianProfile?
+  reviewedApplications TechnicianProfile[] @relation("ApplicationReviewer")
+  clientRequests ServiceRequest[] @relation("ClientRequests")
+  technicianRequests ServiceRequest[] @relation("TechnicianRequests")
+  quotations Quotation[]
+  clientBookings Booking[] @relation("ClientBookings")
+  technicianBookings Booking[] @relation("TechnicianBookings")
+  cancelledBookings Booking[] @relation("BookingCanceller")
+  notifications Notification[]
+  reviewsAsClient Review[] @relation("ClientReviews")
+  reviewsAsTechnician Review[] @relation("TechnicianReviews")
+  auditLogs AuditLog[]
+}
+
+model TechnicianProfile {
+  id                 Int                @id @default(autoincrement())
+  userId             Int                @unique
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  biography          String?
+  experienceYears    Int                @default(0)
+  businessName       String?
+  serviceArea        String?
+  applicationStatus  ApplicationStatus  @default(PENDING)
+  submittedAt        DateTime?
+  reviewedById       Int?
+  reviewedBy         User?              @relation("ApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt         DateTime?
+  decisionNote       String?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  documents TechnicianDocument[]
+  services TechnicianService[]
+  availability TechnicianAvailability[]
+  availabilityBlocks AvailabilityBlock[]
+}
+
+model TechnicianDocument {
+  id               Int                @id @default(autoincrement())
+  technicianId     Int
+  technician       TechnicianProfile  @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+  documentType     String
+  filePath         String
+  issuingInstitution String?
+  issueDate        DateTime?
+  verificationStatus VerificationStatus @default(PENDING)
+  uploadedAt       DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+}
+
+model ServiceSector {
+  id          Int                @id @default(autoincrement())
+  name        String             @unique
+  description String?
+  isActive    Boolean            @default(true)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  services    TechnicianService[]
+  requests    ServiceRequest[]
+}
+
+model TechnicianService {
+  id          Int               @id @default(autoincrement())
+  technicianId Int
+  technician  TechnicianProfile @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+  sectorId    Int
+  sector      ServiceSector     @relation(fields: [sectorId], references: [id], onDelete: Cascade)
+  serviceDescription String?
+  basePrice   Decimal?          @db.Decimal(12, 2)
+  isActive    Boolean           @default(true)
+  @@unique([technicianId, sectorId])
+}
+
+model ServiceRequest {
+  id                 Int          @id @default(autoincrement())
+  clientId           Int
+  client             User         @relation("ClientRequests", fields: [clientId], references: [id], onDelete: Cascade)
+  technicianId       Int
+  technician         User         @relation("TechnicianRequests", fields: [technicianId], references: [id], onDelete: Cascade)
+  sectorId           Int
+  sector             ServiceSector @relation(fields: [sectorId], references: [id], onDelete: Cascade)
+  problemDescription String
+  serviceAddress     String
+  latitude           Decimal?     @db.Decimal(10, 7)
+  longitude          Decimal?     @db.Decimal(10, 7)
+  requestedStart     DateTime
+  requestedEnd       DateTime
+  status             RequestStatus @default(REQUESTED)
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  quotation          Quotation?
+  booking            Booking?
+  @@index([technicianId, requestedStart, requestedEnd])
+}
+
+model Quotation {
+  id              Int             @id @default(autoincrement())
+  requestId       Int             @unique
+  request         ServiceRequest  @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  technicianId    Int
+  technician      User            @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+  amount          Decimal         @db.Decimal(12, 2)
+  currency        String          @default("RWF")
+  explanation     String?
+  status          QuotationStatus @default(PENDING)
+  submittedAt     DateTime?
+  clientDecidedAt DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+}
+
+model Booking {
+  id              Int           @id @default(autoincrement())
+  requestId       Int           @unique
+  request         ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  clientId        Int
+  client          User          @relation("ClientBookings", fields: [clientId], references: [id], onDelete: Cascade)
+  technicianId    Int
+  technician      User          @relation("TechnicianBookings", fields: [technicianId], references: [id], onDelete: Cascade)
+  startAt         DateTime
+  endAt           DateTime
+  agreedAmount    Decimal       @db.Decimal(12, 2)
+  currency        String
+  status          BookingStatus @default(CONFIRMED)
+  confirmedAt     DateTime?
+  completedAt     DateTime?
+  cancelledAt     DateTime?
+  cancelledById   Int?
+  cancelledBy     User?         @relation("BookingCanceller", fields: [cancelledById], references: [id], onDelete: SetNull)
+  cancellationReason String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  review          Review?
+  @@index([technicianId, startAt, endAt])
+}
+
+model Review {
+  id           Int      @id @default(autoincrement())
+  bookingId    Int      @unique
+  booking      Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  clientId     Int
+  client       User     @relation("ClientReviews", fields: [clientId], references: [id], onDelete: Cascade)
+  technicianId Int
+  technician   User     @relation("TechnicianReviews", fields: [technicianId], references: [id], onDelete: Cascade)
+  rating       Int
+  message      String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model AuditLog {
+  id          Int      @id @default(autoincrement())
+  actorUserId Int?
+  actorUser   User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  action      String
+  targetType  String
+  targetId    Int?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model TechnicianAvailability {
+  id          Int               @id @default(autoincrement())
+  technicianId Int
+  technician  TechnicianProfile @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+  dayOfWeek   Int
+  startTime   String
+  endTime     String
+  isAvailable Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+}
+
+model AvailabilityBlock {
+  id          Int               @id @default(autoincrement())
+  technicianId Int
+  technician  TechnicianProfile @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+  startAt     DateTime
+  endAt       DateTime
+  reason      String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+}
