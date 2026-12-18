@@ -3,7 +3,7 @@ info:
   title: TrustFix API
   version: 1.0.0
 servers:
-  - url: http://127.0.0.1:8000/api/v1
+  - url: /api/v1
 tags:
   - name: Administration
     description: User management and technician application review.

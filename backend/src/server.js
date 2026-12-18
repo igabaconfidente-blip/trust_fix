@@ -5,8 +5,6 @@ import helmet from 'helmet';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { PrismaClient } from '@prisma/client';
-import swaggerUi from 'swagger-ui-express';
-import YAML from 'yaml';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +15,7 @@ const app = express();
 const port = process.env.PORT || 3000;
 const jwtSecret = process.env.JWT_SECRET;
 
-app.use(helmet({ crossOriginResourcePolicy: false }));
+app.use(helmet({ crossOriginResourcePolicy: false, contentSecurityPolicy: false }));
 app.use(cors({ origin: process.env.CORS_ORIGIN || '*', credentials: process.env.CORS_ORIGIN !== '*' }));
 app.use(express.json({ limit: '1mb' }));
 
@@ -91,9 +89,33 @@ try {
   const specPath = [path.resolve(__dirname, '../openapi.yaml'), path.resolve(__dirname, '../api/openapi.yaml')]
     .find(candidate => fs.existsSync(candidate));
   if (!specPath) throw new Error('OpenAPI specification not found.');
-  const spec = YAML.parse(fs.readFileSync(specPath, 'utf8'));
-  spec.servers = [{ url: '/api/v1' }];
-  app.use('/docs', swaggerUi.serve, swaggerUi.setup(spec));
+  app.get(['/docs', '/docs/'], (_req, res) => res.type('html').send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TrustFix API Documentation</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css">
+  <style>html{box-sizing:border-box}*,*:before,*:after{box-sizing:inherit}body{margin:0;background:#fff}.topbar{display:none}</style>
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-standalone-preset.js"></script>
+  <script>
+    window.onload = () => {
+      window.ui = SwaggerUIBundle({
+        url: '/openapi.yaml',
+        dom_id: '#swagger-ui',
+        deepLinking: true,
+        presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
+        plugins: [SwaggerUIBundle.plugins.DownloadUrl],
+        layout: 'StandaloneLayout'
+      });
+    };
+  </script>
+</body>
+</html>`));
   app.get('/openapi.yaml', (_req, res) => res.type('application/yaml').send(fs.readFileSync(specPath, 'utf8')));
 } catch {
   app.get('/openapi.yaml', (_req, res) => res.status(404).json({ message: 'OpenAPI specification not found.' }));
