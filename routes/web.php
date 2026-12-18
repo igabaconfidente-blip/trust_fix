@@ -43,7 +43,7 @@ Route::get('/swagger', function () {
   <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
   <script>
     SwaggerUIBundle({
-      url: '/openapi.yaml?v=' + Date.now(),
+      url: new URL('openapi.yaml', window.location.href).href + '?v=' + Date.now(),
       dom_id: '#swagger-ui',
       deepLinking: true,
       displayRequestDuration: true,

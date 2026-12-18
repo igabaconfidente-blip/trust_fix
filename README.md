@@ -41,3 +41,26 @@ Register with `POST /auth/register-client` or `POST /auth/register-technician`, 
 - `POST /bookings/{id}/cancel`
 
 See `openapi.yaml` for the API documentation.
+
+## Railway deployment
+
+The repository includes a `Dockerfile` and `railway.toml` for Railway.
+
+1. Create a Railway project and add a MySQL database plugin.
+2. Deploy this repository as the application service.
+3. Set at least these application variables:
+   - `APP_KEY`: generate with `php artisan key:generate --show`
+   - `APP_ENV=production`
+   - `APP_DEBUG=false`
+   - `APP_URL=https://<your-railway-domain>`
+   - `DB_CONNECTION=mysql`
+   - either `DATABASE_URL=<mysql connection URL>` or `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD`
+4. Run migrations once through Railway Shell:
+
+   ```sh
+   php artisan migrate --force
+   ```
+
+5. For a deployment with existing data, use the normal Laravel migration and seeding/restore process instead of recreating the database.
+
+Railway should route HTTP to the service port exposed by `PORT`. The Docker start command runs Laravel's server on `0.0.0.0:$PORT`. Database variables may be linked directly from the MySQL plugin, depending on the plugin variable names exposed in Railway.
